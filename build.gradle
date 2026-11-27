@@ -299,6 +299,7 @@ test {
     useJUnitPlatform()
     workingDir = layout.buildDirectory.dir("test-runtime").get().asFile
     doFirst { workingDir.mkdirs() }
+    systemProperty "materialenchanting.sources", file("src/main/java").absolutePath
     javaLauncher.set(javaToolchains.launcherFor {
         languageVersion = JavaLanguageVersion.of(8)
     })

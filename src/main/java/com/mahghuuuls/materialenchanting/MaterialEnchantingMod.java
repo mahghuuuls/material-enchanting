@@ -3,6 +3,10 @@ package com.mahghuuuls.materialenchanting;
 import com.mahghuuuls.materialenchanting.catalog.CatalogLoader;
 import com.mahghuuuls.materialenchanting.catalog.RecipeCatalog;
 import java.nio.file.Path;
+import com.mahghuuuls.materialenchanting.table.TableStock;
+import com.mahghuuuls.materialenchanting.container.TableGui;
+import net.minecraftforge.fml.common.SidedProxy;
+import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -10,8 +14,12 @@ import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent;
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 import org.apache.logging.log4j.Logger;
 
-@Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION)
+@Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION, dependencies = "required-after:mixinbooter@[12.1,)")
 public class MaterialEnchantingMod {
+    @Mod.Instance(Tags.MOD_ID)
+    public static MaterialEnchantingMod instance;
+    @SidedProxy(clientSide = "com.mahghuuuls.materialenchanting.client.ClientTableGui", serverSide = "com.mahghuuuls.materialenchanting.container.TableGui")
+    public static TableGui gui;
     private Logger log;
     private Path catalogFile;
     private Configuration settings;
@@ -19,6 +27,8 @@ public class MaterialEnchantingMod {
 
     @Mod.EventHandler
     public void configure(FMLPreInitializationEvent event) {
+        TableStock.register();
+        NetworkRegistry.INSTANCE.registerGuiHandler(this, gui);
         log = event.getModLog();
         catalogFile = event.getModConfigurationDirectory().toPath().resolve(Tags.MOD_ID).resolve("recipes.json");
         settings = new Configuration(event.getSuggestedConfigurationFile());

@@ -34,6 +34,7 @@ configurations {
 }
 
 dependencies {
+    runtimeOnly "zone.rong:mixinbooter:12.1"
     // Agent Test Toolkit 1.10.0 for disposable development runtimes.
     runtimeOnly rfg.deobf('curse.maven:agent-test-toolkit-1643535:9753390')
 
@@ -97,4 +98,3 @@ tasks.shadowJar {
     archiveClassifier = 'uberdev'
     configurations = [ project.configurations.shade ]
 }
-
