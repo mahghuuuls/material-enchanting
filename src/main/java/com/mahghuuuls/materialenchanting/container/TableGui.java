@@ -28,6 +28,8 @@ public class TableGui implements IGuiHandler {
         return new TableContainer(player, tile, stock);
     }
 
+    public void receiveRecipeView(int window, net.minecraft.nbt.NBTTagCompound data) {}
+
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
         return null;
     }

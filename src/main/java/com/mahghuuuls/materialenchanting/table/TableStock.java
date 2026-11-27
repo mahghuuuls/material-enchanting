@@ -27,11 +27,29 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 @Mod.EventBusSubscriber(modid = Tags.MOD_ID)
 public final class TableStock extends InventoryBasic implements ICapabilitySerializable<NBTBase> {
     public static final int SIZE = 54;
+    public static final int BOOK_SLOTS = 4 * SIZE;
     public static final ResourceLocation KEY = new ResourceLocation(Tags.MOD_ID, "stock");
     @CapabilityInject(TableStock.class)
     private static Capability<TableStock> capability;
     private final TileEntity owner;
     private NBTBase unreadable;
+    private final InventoryBasic books = new InventoryBasic("materialenchanting.books", false, BOOK_SLOTS) {
+        @Override public boolean isItemValidForSlot(int index, ItemStack stack) {
+            return isArchiveBook(stack);
+        }
+
+        @Override public void markDirty() {
+            TableStock.this.markDirty();
+        }
+    };
+
+    public InventoryBasic books() {
+        return books;
+    }
+
+    public static boolean isArchiveBook(ItemStack stack) {
+        return !stack.isEmpty() && stack.getItem() instanceof net.minecraft.item.ItemEnchantedBook;
+    }
 
     TableStock(TileEntity owner) {
         super("materialenchanting.stock", false, SIZE);
@@ -67,7 +85,30 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
         return requested == capability ? capability.cast(this) : null;
     }
 
+    private boolean committing;
+
+    /** Prepare all replacement stacks before publishing anything. Work-slot callbacks see the final stock. */
+    public void commitPayment(int[] debit, Runnable publishWork) {
+        ItemStack[] replacements = new ItemStack[debit.length];
+        for (int i = 0; i < debit.length; i++) {
+            if (debit[i] == 0) continue;
+            ItemStack remaining = getStackInSlot(i).copy();
+            remaining.shrink(debit[i]);
+            replacements[i] = remaining.isEmpty() ? ItemStack.EMPTY : remaining;
+        }
+        committing = true;
+        try {
+            for (int i = 0; i < replacements.length; i++)
+                if (replacements[i] != null) setInventorySlotContents(i, replacements[i]);
+            publishWork.run();
+        } finally {
+            committing = false;
+            markDirty();
+        }
+    }
+
     @Override public void markDirty() {
+        if (committing) return;
         super.markDirty();
         if (!isLocked() && owner != null && owner.hasWorld() && !owner.getWorld().isRemote && !owner.isInvalid()) owner.markDirty();
     }
@@ -79,18 +120,23 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
     public NBTBase serializeNBT() {
         if (isLocked()) return unreadable.copy();
         NBTTagCompound data = new NBTTagCompound();
-        data.setInteger("Version", 1);
+        data.setInteger("Version", 2);
+        data.setTag("Items", encode(this));
+        data.setTag("Books", encode(books));
+        return data;
+    }
+
+    private static NBTTagList encode(InventoryBasic inventory) {
         NBTTagList entries = new NBTTagList();
-        for (int slot = 0; slot < SIZE; slot++) {
-            ItemStack stack = getStackInSlot(slot);
+        for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
+            ItemStack stack = inventory.getStackInSlot(slot);
             if (!stack.isEmpty()) {
                 NBTTagCompound entry = stack.writeToNBT(new NBTTagCompound());
                 entry.setInteger("Slot", slot);
                 entries.appendTag(entry);
             }
         }
-        data.setTag("Items", entries);
-        return data;
+        return entries;
     }
 
     public void deserializeNBT(NBTBase raw) {
@@ -98,41 +144,61 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
         unreadable = raw.copy();
         if (!(raw instanceof NBTTagCompound)) return;
         NBTTagCompound data = (NBTTagCompound) raw;
-        if (!data.hasKey("Version", NBT.TAG_INT) || data.getInteger("Version") != 1 || !data.hasKey("Items", NBT.TAG_LIST)) return;
-        NBTTagList entries = (NBTTagList) data.getTag("Items");
-        if (entries.tagCount() > SIZE || (entries.tagCount() > 0 && entries.getTagType() != NBT.TAG_COMPOUND)) return;
-        ItemStack[] decoded = new ItemStack[SIZE];
+        int version = data.getInteger("Version");
+        if (!data.hasKey("Version", NBT.TAG_INT) || (version != 1 && version != 2)) return;
+        ItemStack[] items = decode(data, "Items", SIZE, false);
+        ItemStack[] archive = version == 1 ? new ItemStack[BOOK_SLOTS] : decode(data, "Books", BOOK_SLOTS, true);
+        if (items == null || archive == null || (version == 1 && data.hasKey("Books"))) return;
+        restore(this, items);
+        restore(books, archive);
+        unreadable = null;
+    }
+
+    private static void restore(InventoryBasic inventory, ItemStack[] stacks) {
+        for (int i = 0; i < stacks.length; i++)
+            inventory.setInventorySlotContents(i, stacks[i] == null ? ItemStack.EMPTY : stacks[i]);
+    }
+
+    private static ItemStack[] decode(NBTTagCompound data, String key, int size, boolean onlyBooks) {
+        if (!data.hasKey(key, NBT.TAG_LIST)) return null;
+        NBTTagList entries = (NBTTagList) data.getTag(key);
+        if (entries.tagCount() > size || (entries.tagCount() > 0 && entries.getTagType() != NBT.TAG_COMPOUND)) return null;
+        ItemStack[] decoded = new ItemStack[size];
         for (int i = 0; i < entries.tagCount(); i++) {
             NBTTagCompound entry = entries.getCompoundTagAt(i);
             int slot = entry.getInteger("Slot");
-            if (!entry.hasKey("Slot", NBT.TAG_INT) || slot < 0 || slot >= SIZE || decoded[slot] != null
+            if (!entry.hasKey("Slot", NBT.TAG_INT) || slot < 0 || slot >= size || decoded[slot] != null
                     || !entry.hasKey("id", NBT.TAG_STRING) || !entry.hasKey("Damage", NBT.TAG_SHORT)
                     || !entry.hasKey("Count", NBT.TAG_BYTE)
                     || (entry.hasKey("tag") && !entry.hasKey("tag", NBT.TAG_COMPOUND))
-                    || (entry.hasKey("ForgeCaps") && !entry.hasKey("ForgeCaps", NBT.TAG_COMPOUND))) return;
+                    || (entry.hasKey("ForgeCaps") && !entry.hasKey("ForgeCaps", NBT.TAG_COMPOUND))) return null;
             ItemStack stack;
             NBTTagCompound restored;
             try {
                 stack = new ItemStack(entry.copy());
                 restored = stack.writeToNBT(new NBTTagCompound());
             } catch (RuntimeException invalidStack) {
-                return;
+                return null;
             }
-            if (stack.isEmpty() || stack.getCount() > getInventoryStackLimit()) return;
+            if (stack.isEmpty() || stack.getCount() > 64 || (onlyBooks && (!isArchiveBook(stack) || stack.getCount() > 1))) return null;
             // Some Forge readers silently discard data (for example, an absent item capability).
             // Allow new defaults, but preserve every saved field before accepting the decoded stack.
             NBTTagCompound required = entry.copy();
             required.removeTag("Slot");
-            if (!net.minecraft.nbt.NBTUtil.areNBTEquals(required, restored, false)) return;
+            if (!net.minecraft.nbt.NBTUtil.areNBTEquals(required, restored, false)) return null;
             decoded[slot] = stack;
         }
-        for (int i = 0; i < SIZE; i++) setInventorySlotContents(i, decoded[i] == null ? ItemStack.EMPTY : decoded[i]);
-        unreadable = null;
+        return decoded;
     }
 
     public void dropAt(World world, BlockPos pos) {
-        for (int i = 0; i < SIZE; i++) {
-            ItemStack stack = removeStackFromSlot(i);
+        dropInventory(this, world, pos);
+        dropInventory(books, world, pos);
+    }
+
+    private static void dropInventory(InventoryBasic inventory, World world, BlockPos pos) {
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            ItemStack stack = inventory.removeStackFromSlot(i);
             if (!stack.isEmpty()) InventoryHelper.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
         }
     }

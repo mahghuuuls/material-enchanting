@@ -9,6 +9,7 @@ The following example enables Efficiency III for eight redstone dust and one red
   {
     "enchantment": "minecraft:efficiency",
     "rank": 3,
+    "icon": "minecraft:iron_pickaxe",
     "ingredients": [
       { "item": "minecraft:redstone", "count": 8 },
       { "item": "minecraft:wool", "meta": 14, "count": 1 }
@@ -17,8 +18,9 @@ The following example enables Efficiency III for eight redstone dust and one red
 ]
 ```
 
-Use a registered enchantment ID, one positive target rank up to the pack's maximum, and at least one ingredient. Each enchantment and rank pair can have one price. Specify the full quantity for that rank even when upgrading from a lower one. Every ingredient line must be satisfied.
+Use a registered enchantment ID, one positive target rank up to the pack's maximum, and at least one ingredient. Each enchantment and rank pair can have one price. Specify the full quantity for that rank even when upgrading from a lower one. Every ingredient line must be satisfied from the 54 Items slots in the table. Its four-page Enchanted Books archive is shared storage and never contributes ingredients.
 
+- The optional `icon` field takes an item registry ID for this enchantment and rank. The list uses the violet spark when the icon is omitted or unavailable. The icon adds no ingredient to the recipe.
 - An `item` ingredient takes a registry ID. Omitted `meta` means variant 0. Use a numeric metadata value for a specific variant, or `"meta": "*"` for any variant of that item.
 - An `ore` ingredient takes a Forge Ore Dictionary name, for example `{ "ore": "ingotCopper", "count": 8 }`. Qualifying stacks from different mods count toward the same cost.
 - Use a positive whole number for each `count`. A stack unit can pay for one ingredient line once.

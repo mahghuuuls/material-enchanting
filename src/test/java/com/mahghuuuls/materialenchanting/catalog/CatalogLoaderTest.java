@@ -35,6 +35,20 @@ class CatalogLoaderTest {
         return CatalogLoader.load(path(), registry);
     }
 
+    @Test void optionalIconIsIndependentOfIngredients() throws IOException {
+        Bootstrap.register();
+        ResourceLocation efficiency = new ResourceLocation("minecraft:efficiency");
+        for (String field : new String[]{"", "\"icon\":null,", "\"icon\":12,", "\"icon\":\"missing:item\",",
+                "\"icon\":\"BAD\",", "\"icon\":\"minecraft:wool\","}) {
+            RecipeCatalog catalog = load("[" + recipe(1).replace("{\"enchantment\"", "{" + field + "\"enchantment\"") + "]");
+            RecipeCatalog.Recipe entry = catalog.find(efficiency, 1);
+            assertNotNull(entry);
+            assertEquals(field.contains("minecraft:wool") ? new ResourceLocation("minecraft:wool") : null, entry.icon);
+            assertEquals(1, entry.ingredients.size());
+            assertEquals(8, entry.ingredients.get(0).count);
+        }
+    }
+
     @Test void createsOnlyAnEmptyDefault() throws IOException {
         RecipeCatalog initial = CatalogLoader.load(path(), registry);
         assertNull(initial.fileError);
@@ -91,6 +105,21 @@ class CatalogLoaderTest {
         assertTrue(mixed.matchesType(red));
         assertTrue(mixed.matchesType(brick));
         assertFalse(mixed.matchesType(blue));
+    }
+
+    @Test void allocatesOverlappingLinesWithoutCountingAUnitTwice() throws IOException {
+        Bootstrap.register();
+        String cost = "{\"item\":\"minecraft:wool\",\"meta\":\"*\",\"count\":4},"
+                + "{\"item\":\"minecraft:wool\",\"meta\":14,\"count\":2}";
+        RecipeCatalog catalog = load("[" + recipe(1).replace("{\"ore\":\"ingotCopper\",\"count\":8}", cost) + "]");
+        java.util.List<RecipeCatalog.Ingredient> ingredients = catalog.entries().iterator().next().ingredients;
+        net.minecraft.inventory.InventoryBasic items = new net.minecraft.inventory.InventoryBasic("items", false, 54);
+        items.setInventorySlotContents(0, new ItemStack(Blocks.WOOL, 2, 14));
+        items.setInventorySlotContents(53, new ItemStack(Blocks.WOOL, 4, 11));
+        assertArrayEquals(new int[]{4, 2}, IngredientAllocation.counts(ingredients, items));
+        items.setInventorySlotContents(53, new ItemStack(Blocks.WOOL, 3, 11));
+        assertArrayEquals(new int[]{4, 1}, IngredientAllocation.counts(ingredients, items));
+        assertEquals(2, items.getStackInSlot(0).getCount());
     }
 
     @Test void boundsAndEscapesBadSelectorsInDiagnostics() throws IOException {

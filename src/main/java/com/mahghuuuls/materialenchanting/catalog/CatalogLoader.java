@@ -107,12 +107,22 @@ public final class CatalogLoader {
                 }
                 List<RecipeCatalog.Ingredient> ingredients = new ArrayList<>();
                 for (JsonElement value : cost.getAsJsonArray()) ingredients.add(ingredient(object(value, "ingredient"), registry));
-                recipes.put(key, new RecipeCatalog.Recipe(id, rank, ingredients));
+                recipes.put(key, new RecipeCatalog.Recipe(id, rank, ingredients, displayIcon(entry, registry)));
             } catch (IllegalArgumentException ex) {
                 rejected.add(label + ": " + ex.getMessage());
             }
         }
         return new RecipeCatalog(recipes, rejected, null);
+    }
+
+    private static ResourceLocation displayIcon(JsonObject recipe, Registry registry) {
+        if (!recipe.has("icon")) return null;
+        try {
+            ResourceLocation icon = id(string(recipe, "icon"));
+            return registry.item(icon) == null ? null : icon;
+        } catch (IllegalArgumentException invalidName) {
+            return null;
+        }
     }
 
     private static RecipeCatalog.Ingredient ingredient(JsonObject obj, Registry registry) {

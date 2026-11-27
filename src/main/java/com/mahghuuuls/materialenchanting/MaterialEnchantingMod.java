@@ -24,10 +24,14 @@ public class MaterialEnchantingMod {
     private Path catalogFile;
     private Configuration settings;
     private RecipeCatalog catalog;
+    private boolean allowCurseRemoval;
+
+    public boolean allowCurseRemoval() { return allowCurseRemoval; }
 
     @Mod.EventHandler
     public void configure(FMLPreInitializationEvent event) {
         TableStock.register();
+        com.mahghuuuls.materialenchanting.container.RecipeViewMessage.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(this, gui);
         log = event.getModLog();
         catalogFile = event.getModConfigurationDirectory().toPath().resolve(Tags.MOD_ID).resolve("recipes.json");
@@ -39,6 +43,7 @@ public class MaterialEnchantingMod {
         settings.load();
         boolean diagnostics = settings.getBoolean("diagnostics", "catalog", false,
                 "Log the entries omitted from the recipe guide and how to correct them. Restart the server after editing.");
+        allowCurseRemoval = settings.getBoolean("allowCurseRemoval", "table", true, "Allow removing curses at the enchanting table.");
         if (settings.hasChanged()) settings.save();
         catalog = CatalogLoader.load(catalogFile);
         if (catalog.fileError != null) {

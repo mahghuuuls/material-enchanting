@@ -50,7 +50,15 @@ public final class RecipeCatalog {
         public final int rank;
         public final List<Ingredient> ingredients;
 
-        Recipe(ResourceLocation enchantment, int rank, List<Ingredient> ingredients) {
+        /** Optional display item; null selects the built-in spark. */
+        public final ResourceLocation icon;
+
+        public static Recipe applied(ResourceLocation enchantment, int rank) {
+            return new Recipe(enchantment, rank, Collections.emptyList(), null);
+        }
+
+        Recipe(ResourceLocation enchantment, int rank, List<Ingredient> ingredients, ResourceLocation icon) {
+            this.icon = icon;
             this.enchantment = enchantment;
             this.rank = rank;
             this.ingredients = Collections.unmodifiableList(new ArrayList<>(ingredients));
