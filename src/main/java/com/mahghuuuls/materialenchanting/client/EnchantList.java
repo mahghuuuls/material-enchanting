@@ -191,6 +191,14 @@ final class EnchantList extends Gui {
         }
     }
 
+    private static final int STATUS_X = 7, STATUS_Y = 76, STATUS_WIDTH = 18, STATUS_HEIGHT = 16;
+
+    private boolean overStatus(int x, int y) {
+        return !status.isEmpty() && rows.tagCount() > 0
+                && x >= STATUS_X && x < STATUS_X + STATUS_WIDTH
+                && y >= STATUS_Y && y < STATUS_Y + STATUS_HEIGHT;
+    }
+
     void draw(int mouseX, int mouseY) {
         FontRenderer font = mc.fontRenderer;
         if (rows.tagCount() == 0) {
@@ -220,7 +228,15 @@ final class EnchantList extends Gui {
             }
             font.drawString(label, 50, y + 5, 0x404040);
         }
-        if (!status.isEmpty()) font.drawString("!", 14, 80, 0x735429);
+        if (!status.isEmpty()) {
+            boolean hovered = overStatus(mouseX, mouseY);
+            int right = STATUS_X + STATUS_WIDTH, bottom = STATUS_Y + STATUS_HEIGHT;
+            drawRect(STATUS_X, STATUS_Y, right, bottom, 0xff80745c);
+            drawRect(STATUS_X, STATUS_Y, right - 1, bottom - 1, 0xfffff0ce);
+            drawRect(STATUS_X + 1, STATUS_Y + 1, right - 1, bottom - 1, hovered ? 0xffffdf95 : 0xffe4c991);
+            font.drawString("!", STATUS_X + (STATUS_WIDTH - font.getStringWidth("!")) / 2,
+                    STATUS_Y + (STATUS_HEIGHT - font.FONT_HEIGHT + 1) / 2, 0x583e1d);
+        }
         if (pages > 1) {
             String number = (page + 1) + " / " + pages;
             font.drawString(number, 99 - font.getStringWidth(number) / 2, 112, 0xffffff);
@@ -318,7 +334,7 @@ final class EnchantList extends Gui {
     }
 
     void tooltip(int localX, int localY, int mouseX, int mouseY, int width, int height) {
-        if (!status.isEmpty() && rows.tagCount() > 0 && localX >= 7 && localX < 25 && localY >= 76 && localY < 92) {
+        if (overStatus(localX, localY)) {
             mc.currentScreen.drawHoveringText(I18n.format("materialenchanting." + status), mouseX, mouseY);
             return;
         }
