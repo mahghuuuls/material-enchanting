@@ -7,16 +7,18 @@ import net.minecraftforge.fml.common.network.simpleimpl.*;
 
 /** Search submits localized-name matches only. Confirmation identifies one offered row. */
 public final class TableRequest implements IMessage {
-    private int window, row, direction;
+    private int window, row, direction, revision;
+    public static final int CONFIRM_BOOK = 2;
     private long ticket;
     private boolean search;
     private BitSet matches;
 
     public TableRequest() {}
-    public static void filter(int window, BitSet matches) {
+    public static void filter(int window, BitSet matches, int revision) {
         TableRequest msg = new TableRequest();
         msg.window = window;
         msg.search = true;
+        msg.revision = revision;
         msg.matches = matches;
         RecipeViewMessage.CHANNEL.sendToServer(msg);
     }
@@ -34,6 +36,7 @@ public final class TableRequest implements IMessage {
     public void toBytes(ByteBuf out) {
         out.writeInt(window).writeBoolean(search);
         if (!search) { out.writeLong(ticket).writeByte(row).writeByte(direction); return; }
+        out.writeInt(revision);
         out.writeBoolean(matches != null);
         if (matches != null) out.writeBytes(matches.toByteArray());
     }
@@ -42,6 +45,7 @@ public final class TableRequest implements IMessage {
         window = in.readInt();
         search = in.readBoolean();
         if (!search) { ticket = in.readLong(); row = in.readUnsignedByte(); direction = in.readByte(); return; }
+        revision = in.readInt();
         if (in.readBoolean()) {
             if (in.readableBytes() > 8192) throw new IllegalArgumentException("Enchantment filter too large");
             byte[] bytes = new byte[in.readableBytes()];
@@ -57,9 +61,13 @@ public final class TableRequest implements IMessage {
                 if (!(player.openContainer instanceof TableContainer) || player.openContainer.windowId != msg.window) return;
                 TableContainer table = (TableContainer) player.openContainer;
                 if (!table.canInteractWith(player) || !table.showsRecipes()) return;
-                if (msg.search) table.filterRecipes(msg.matches);
+                if (msg.search) {
+                    table.searchRevision = msg.revision;
+                    table.filterRecipes(msg.matches);
+                }
                 else if (msg.direction == -1 || msg.direction == 1) table.changeRank(msg.ticket, msg.row, msg.direction);
-                else if (msg.direction == 0 && table.isEditing()) table.confirm(player, msg.ticket, msg.row);
+                else if ((msg.direction == 0 || msg.direction == CONFIRM_BOOK) && table.isEditing())
+                    table.confirm(player, msg.ticket, msg.row, msg.direction == CONFIRM_BOOK);
             });
             return null;
         }

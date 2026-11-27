@@ -73,20 +73,29 @@ public final class TableContainer extends Container {
     private long ticket, epoch;
     private ItemStack offeredGear = ItemStack.EMPTY;
     private BitSet matches;
+    int searchRevision;
     private final RecipePage recipePage = new RecipePage();
     private boolean watchingRecipes, refilter = true, refresh = true;
 
     @Override public void detectAndSendChanges() {
         if (watchingRecipes) {
             refilter |= !ItemStack.areItemStacksEqual(getSlot(WORK).getStack(), inventoryItemStacks.get(WORK));
-            for (int i = 0; !refresh && i < WORK; i++)
-                refresh = !ItemStack.areItemStacksEqual(getSlot(i).getStack(), inventoryItemStacks.get(i));
+            boolean preserveSelection = !refilter;
+            boolean stockChanged = false;
+            for (int i = 0; !stockChanged && i < WORK; i++)
+                stockChanged = !ItemStack.areItemStacksEqual(getSlot(i).getStack(), inventoryItemStacks.get(i));
+            if (view == WORKSTATION && !getSlot(WORK).getStack().isEmpty()) {
+                for (int i = BOOK_START; !stockChanged && i < inventorySlots.size(); i++)
+                    stockChanged = !ItemStack.areItemStacksEqual(getSlot(i).getStack(), inventoryItemStacks.get(i));
+                refilter |= stockChanged;
+            }
+            refresh |= stockChanged;
             if ((refilter || refresh) && showsRecipes() && canInteractWith(owner)) {
                 com.mahghuuuls.materialenchanting.catalog.RecipeCatalog catalog =
                         com.mahghuuuls.materialenchanting.MaterialEnchantingMod.instance.getCatalog();
                 ItemStack gear = view == GUIDE ? ItemStack.EMPTY : getSlot(WORK).getStack();
                 if (refilter) {
-                    recipePage.filter(catalog, gear, view == DISENCHANT, matches);
+                    recipePage.filter(catalog, gear, view == DISENCHANT, matches, getSlot(0).inventory, getSlot(BOOK_START).inventory, preserveSelection);
                     epoch++;
                 }
                 ticket = NEXT_TICKET.incrementAndGet();
@@ -118,7 +127,11 @@ public final class TableContainer extends Container {
     }
 
     void confirm(EntityPlayerMP player, long expected, int index) {
-        String reason = commit(expected, index);
+        confirm(player, expected, index, false);
+    }
+
+    void confirm(EntityPlayerMP player, long expected, int index, boolean useBook) {
+        String reason = commit(expected, index, useBook);
         if (reason.isEmpty() && view == WORKSTATION) {
             player.world.playSound(null, tile.getPos(), SoundEvents.BLOCK_ENCHANTMENT_TABLE_USE,
                 SoundCategory.BLOCKS, 1.0F, 0.9F + player.world.rand.nextFloat() * 0.1F);
@@ -130,25 +143,39 @@ public final class TableContainer extends Container {
         detectAndSendChanges();
     }
 
-    private String commit(long expected, int index) {
+    private String commit(long expected, int index, boolean useBook) {
         ItemStack gear = work.getStackInSlot(0);
         if (expected == 0 || expected != ticket || !ItemStack.areItemStacksEqual(offeredGear, gear)) return "stale";
         RecipeCatalog.Recipe recipe = recipePage.row(index);
         if (recipe == null) return "stale";
         boolean remove = view == DISENCHANT;
-        if (!remove && MaterialEnchantingMod.instance.getCatalog().find(recipe.enchantment, recipe.rank) != recipe)
+        if (!isEditing() || (useBook && remove)) return "stale";
+        if (!useBook && !remove && (!recipePage.hasMaterials(recipe)
+                || MaterialEnchantingMod.instance.getCatalog().find(recipe.enchantment, recipe.rank) != recipe))
             return "stale";
         Enchantment enchant = Enchantment.getEnchantmentByLocation(recipe.enchantment.toString());
-        String reason = GearEdit.reason(gear, enchant, recipe.rank, remove);
-        if (!reason.isEmpty()) return reason;
+        GearEdit.Edit edit = GearEdit.evaluate(gear, enchant, recipe.rank, remove);
+        if (!edit.reason.isEmpty()) return edit.reason;
         IInventory stock = getSlot(0).inventory;
-        int[] debit = remove ? new int[0] : IngredientAllocation.debit(recipe.ingredients, stock);
+        int[] debit = remove || useBook ? new int[0] : IngredientAllocation.debit(recipe.ingredients, stock);
         if (debit == null) return "shortfall";
-        ItemStack output = GearEdit.output(gear, enchant, recipe.rank, remove);
-        if (output.isEmpty()) return "ineligible";
-        if (!remove) {
-            String outputLimit = PackPolicy.capReason(output, true);
-            if (!outputLimit.isEmpty()) return outputLimit;
+        ItemStack output = edit.stack;
+        if (useBook) {
+            RecipePage.BookOffer offer = recipePage.book(recipe);
+            if (offer == null || MaterialEnchantingMod.instance.getCatalog().fileError != null) return "stale";
+            IInventory archive = getSlot(BOOK_START).inventory;
+            ItemStack book = archive.getStackInSlot(offer.slot);
+            if (!ItemStack.areItemStacksEqual(book, offer.original)) return "stale";
+            String lock = GearEdit.reason(book, enchant, recipe.rank, true);
+            if (!lock.isEmpty()) return lock;
+            ItemStack remainder = GearEdit.output(book, enchant, recipe.rank, true);
+            if (remainder.isEmpty()) return "stale";
+            boolean plain = remainder.getItem() == net.minecraft.init.Items.BOOK;
+            ticket = 0;
+            TableStock.of(tile).commitBook(offer.slot, plain ? ItemStack.EMPTY : remainder,
+                    () -> work.setInventorySlotContents(0, output));
+            if (plain) owner.inventory.placeItemBackInInventory(owner.world, remainder);
+            return "";
         }
         ticket = 0;
         if (remove) work.setInventorySlotContents(0, output);

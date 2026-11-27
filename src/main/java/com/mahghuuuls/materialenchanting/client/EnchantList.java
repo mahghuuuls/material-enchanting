@@ -20,7 +20,7 @@ final class EnchantList extends Gui {
     private static final ResourceLocation SPARK = new ResourceLocation("materialenchanting:textures/gui/spark.png");
     private final Minecraft mc = Minecraft.getMinecraft();
     private NBTTagList rows = new NBTTagList();
-    private String empty = "loading_recipes";
+    private String empty = "", status = "";
     private int page, pages = 1, tipOffset;
     private NBTTagCompound cachedRow;
     private int cachedWidth, cachedCostCount;
@@ -32,14 +32,28 @@ final class EnchantList extends Gui {
     private String selected = "", lastHover = "";
 
     private long ticket, epoch;
-    private boolean removal;
+    private boolean removal, preferBook;
+
+    boolean hasBook() { return selection() >= 0 && rows.getCompoundTagAt(selection()).getBoolean("book"); }
+    boolean dualSource() { return hasBook() && rows.getCompoundTagAt(selection()).getBoolean("material"); }
+    boolean useBook() { return hasBook() && (!dualSource() || preferBook); }
+    void switchSource() { if (dualSource()) preferBook = !preferBook; }
+
+    void pendingSearch() {
+        selected = "";
+        preferBook = false;
+        ticket = 0;
+        empty = "";
+        status = "";
+    }
 
     void clear() {
         selected = "";
         ticket = 0;
         rows = new NBTTagList();
         pages = 1;
-        empty = "loading_recipes";
+        empty = "";
+        status = "";
     }
 
     private int selection() {
@@ -52,7 +66,7 @@ final class EnchantList extends Gui {
         if (i < 0 || ticket == 0) return "select_first";
         NBTTagCompound row = rows.getCompoundTagAt(i);
         String reason = row.getString("reason");
-        if (!reason.isEmpty()) return reason;
+        if (!reason.isEmpty() || useBook()) return reason;
         NBTTagList costs = row.getTagList("costs", 10);
         if (costs.tagCount() != row.getInteger("lines")) return "loading_materials";
         for (NBTBase value : costs) {
@@ -98,6 +112,7 @@ final class EnchantList extends Gui {
 
     void step(int window, boolean higher) {
         if (canStep(higher)) {
+            preferBook = false;
             com.mahghuuuls.materialenchanting.container.TableRequest.choose(window, ticket, selection(), higher ? 1 : -1);
             ticket = 0;
         }
@@ -105,7 +120,7 @@ final class EnchantList extends Gui {
 
     void confirm(int window) {
         if (reason().isEmpty()) {
-            com.mahghuuuls.materialenchanting.container.TableRequest.choose(window, ticket, selection(), 0);
+            com.mahghuuuls.materialenchanting.container.TableRequest.choose(window, ticket, selection(), useBook() ? com.mahghuuuls.materialenchanting.container.TableRequest.CONFIRM_BOOK : 0);
             ticket = 0;
             selected = "";
         }
@@ -113,14 +128,19 @@ final class EnchantList extends Gui {
 
     void receive(NBTTagCompound message) {
         if (message.hasKey("rows")) {
-            if (epoch != message.getLong("epoch")) selected = "";
+            boolean changed = epoch != message.getLong("epoch");
             epoch = message.getLong("epoch");
             ticket = message.getLong("ticket");
             removal = message.getBoolean("removal");
             rows = message.getTagList("rows", 10);
+            if (changed && (selection() < 0 || !rows.getCompoundTagAt(selection()).getBoolean("retained"))) {
+                selected = "";
+                preferBook = false;
+            }
             page = message.getInteger("page");
             pages = message.getInteger("pages");
             empty = message.getString("empty");
+            status = message.getString("status");
         } else {
             int i = message.getInteger("row");
             if (i < 0 || i >= rows.tagCount()) return;
@@ -174,7 +194,7 @@ final class EnchantList extends Gui {
     void draw(int mouseX, int mouseY) {
         FontRenderer font = mc.fontRenderer;
         if (rows.tagCount() == 0) {
-            font.drawSplitString(I18n.format("materialenchanting." + empty), 34, 23, 129, 0xffffff);
+            if (!empty.isEmpty()) font.drawSplitString(I18n.format("materialenchanting." + empty), 34, 23, 129, 0xffffff);
             return;
         }
         for (int i = 0; i < rows.tagCount(); i++) {
@@ -200,6 +220,7 @@ final class EnchantList extends Gui {
             }
             font.drawString(label, 50, y + 5, 0x404040);
         }
+        if (!status.isEmpty()) font.drawString("!", 14, 80, 0x735429);
         if (pages > 1) {
             String number = (page + 1) + " / " + pages;
             font.drawString(number, 99 - font.getStringWidth(number) / 2, 112, 0xffffff);
@@ -214,6 +235,8 @@ final class EnchantList extends Gui {
     boolean click(int x, int y, int window) {
         int i = rowAt(x, y, rows.tagCount());
         if (i >= 0) {
+            if (ticket == 0) return true;
+            if (!selected.equals(key(rows.getCompoundTagAt(i)))) preferBook = false;
             selected = key(rows.getCompoundTagAt(i));
             return true;
         }
@@ -275,6 +298,7 @@ final class EnchantList extends Gui {
     private List<TipLine> tooltipLines(NBTTagCompound row, int panel) {
         List<TipLine> lines = new ArrayList<>();
         addText(lines, name(row), panel - 10, 0xffffff);
+        if (row.getBoolean("book")) addText(lines, I18n.format("materialenchanting.book_offer"), panel - 10, 0xcbb4df);
         if (removal) addText(lines, I18n.format("materialenchanting.removal_info"), panel - 10, 0xd4c9dc);
         if (removal && !row.getString("reason").isEmpty())
             addText(lines, I18n.format("materialenchanting." + row.getString("reason")), panel - 10, 0xff7777);
@@ -294,6 +318,10 @@ final class EnchantList extends Gui {
     }
 
     void tooltip(int localX, int localY, int mouseX, int mouseY, int width, int height) {
+        if (!status.isEmpty() && rows.tagCount() > 0 && localX >= 7 && localX < 25 && localY >= 76 && localY < 92) {
+            mc.currentScreen.drawHoveringText(I18n.format("materialenchanting." + status), mouseX, mouseY);
+            return;
+        }
         int i = rowAt(localX, localY, rows.tagCount());
         if (i < 0) { lastHover = ""; return; }
         NBTTagCompound row = rows.getCompoundTagAt(i);

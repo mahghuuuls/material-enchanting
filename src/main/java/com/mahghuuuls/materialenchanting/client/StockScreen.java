@@ -34,11 +34,14 @@ final class StockScreen extends GuiContainer {
     private GuiTextField enchantSearch;
     private String enchantQuery = "", guideQuery = "";
     private GuiButton confirm, lowerRank, higherRank;
-    private int page, pages, visible;
+    private int page, pages, visible, searchRevision;
+    private GuiButton source;
     private boolean clickedControl, requestedRecipes;
     private final EnchantList enchantList = new EnchantList();
 
     void receiveRecipeView(net.minecraft.nbt.NBTTagCompound data) {
+        if (!table.showsRecipes() || table.view() != data.getInteger("view")
+                || searchRevision != data.getInteger("searchRevision")) return;
         enchantList.receive(data);
         updateRecipeButtons();
     }
@@ -51,6 +54,10 @@ final class StockScreen extends GuiContainer {
             lowerRank.y = higherRank.y = guiTop + enchantList.rankY() + 2;
             lowerRank.enabled = enchantList.canStep(false);
             higherRank.enabled = enchantList.canStep(true);
+        }
+        if (source != null) {
+            source.visible = enchantList.hasBook();
+            source.enabled = enchantList.dualSource();
         }
         if (confirm != null) confirm.enabled = enchantList.reason().isEmpty();
         recipePrevious.visible = recipeNext.visible = table.showsRecipes() && enchantList.pages() > 1;
@@ -79,6 +86,7 @@ final class StockScreen extends GuiContainer {
         search = null;
         enchantSearch = null;
         confirm = null;
+        source = table.view() == TableContainer.WORKSTATION ? addButton(new PaymentButton()) : null;
         if (table.showsRecipes()) {
             if (table.isEditing()) confirm = addButton(new ConfirmButton(table.view() == TableContainer.DISENCHANT));
             if (table.view() != TableContainer.DISENCHANT) {
@@ -150,6 +158,24 @@ final class StockScreen extends GuiContainer {
         }
     }
 
+    private final class PaymentButton extends GuiButton {
+        private final ItemStack materials = new ItemStack(Blocks.CHEST);
+        private final ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
+
+        PaymentButton() { super(10, guiLeft + 7, guiTop + 56, 18, 18, ""); }
+
+        @Override public void drawButton(Minecraft client, int mouseX, int mouseY, float ticks) {
+            if (!visible) return;
+            hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+            drawRect(x, y, x + width, y + height, 0xff777777);
+            drawRect(x, y, x + width - 1, y + height - 1, 0xffeeeeee);
+            drawRect(x + 1, y + 1, x + width - 1, y + height - 1, hovered && enabled ? 0xffdedede : 0xffc6c6c6);
+            RenderHelper.enableGUIStandardItemLighting();
+            itemRender.renderItemAndEffectIntoGUI(enchantList.useBook() ? book : materials, x + 1, y + 1);
+            RenderHelper.disableStandardItemLighting();
+        }
+    }
+
     private final class ConfirmButton extends GuiButton {
         private final boolean remove;
         ConfirmButton(boolean remove) {
@@ -213,10 +239,13 @@ final class StockScreen extends GuiContainer {
             initGui();
             if (table.showsRecipes()) {
                 mc.playerController.sendEnchantPacket(table.windowId, TableContainer.REQUEST_RECIPES);
-                if (enchantSearch != null && !enchantSearch.getText().isEmpty()) filterEnchantments();
+                filterEnchantments();
             }
         } else if (button == lowerRank || button == higherRank) {
             enchantList.step(table.windowId, button == higherRank);
+            updateRecipeButtons();
+        } else if (button == source) {
+            enchantList.switchSource();
             updateRecipeButtons();
         } else if (button == confirm) {
             enchantList.confirm(table.windowId);
@@ -284,7 +313,7 @@ final class StockScreen extends GuiContainer {
     }
 
     private void filterEnchantments() {
-        String term = enchantSearch.getText().trim().toLowerCase(Locale.ROOT);
+        String term = enchantSearch == null ? "" : enchantSearch.getText().trim().toLowerCase(Locale.ROOT);
         BitSet matches = null;
         if (!term.isEmpty()) {
             matches = new BitSet();
@@ -294,9 +323,9 @@ final class StockScreen extends GuiContainer {
                         || enchant.getRegistryName().toString().contains(term))) matches.set(id);
             }
         }
-        enchantList.clear();
+        enchantList.pendingSearch();
         updateRecipeButtons();
-        TableRequest.filter(table.windowId, matches);
+        TableRequest.filter(table.windowId, matches, ++searchRevision);
     }
 
     @Override protected void keyTyped(char key, int code) throws IOException {
@@ -358,9 +387,16 @@ final class StockScreen extends GuiContainer {
         renderHoveredToolTip(mouseX, mouseY);
         if (table.showsRecipes())
             enchantList.tooltip(mouseX - guiLeft, mouseY - guiTop, mouseX, mouseY, width, height);
+        if (source != null && source.visible && source.isMouseOver()) {
+            java.util.List<String> tip = new java.util.ArrayList<>();
+            tip.add(label(enchantList.useBook() ? "pay_book" : "pay_materials"));
+            if (source.enabled) tip.add(label("switch_payment"));
+            drawHoveringText(tip, mouseX, mouseY);
+        }
         if (confirm != null && confirm.isMouseOver()) {
             java.util.List<String> tip = new java.util.ArrayList<>();
             tip.add(enchantList.actionLabel());
+            if (enchantList.hasBook()) tip.add(label(enchantList.useBook() ? "pay_book" : "pay_materials"));
             String reason = enchantList.reason();
             if (!reason.isEmpty() && !reason.equals("select_first")) tip.add(label(reason));
             drawHoveringText(tip, mouseX, mouseY);

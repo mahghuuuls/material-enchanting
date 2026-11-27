@@ -26,6 +26,10 @@ public final class RecipeViewMessage implements IMessage {
     static void send(EntityPlayerMP player, int window, NBTTagCompound data) {
         RecipeViewMessage message = new RecipeViewMessage();
         message.window = window;
+        if (!(player.openContainer instanceof TableContainer) || player.openContainer.windowId != window) return;
+        TableContainer table = (TableContainer) player.openContainer;
+        data.setInteger("view", table.view());
+        data.setInteger("searchRevision", table.searchRevision);
         message.data = data;
         CHANNEL.sendTo(message, player);
     }

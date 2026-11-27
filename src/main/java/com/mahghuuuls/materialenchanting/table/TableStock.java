@@ -87,6 +87,17 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
 
     private boolean committing;
 
+    public void commitBook(int slot, ItemStack remainder, Runnable publishWork) {
+        committing = true;
+        try {
+            books.setInventorySlotContents(slot, remainder);
+            publishWork.run();
+        } finally {
+            committing = false;
+            markDirty();
+        }
+    }
+
     /** Prepare all replacement stacks before publishing anything. Work-slot callbacks see the final stock. */
     public void commitPayment(int[] debit, Runnable publishWork) {
         ItemStack[] replacements = new ItemStack[debit.length];

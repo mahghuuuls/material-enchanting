@@ -39,6 +39,24 @@ final class GearEdit {
         return PackPolicy.capReason(gear, current > 0);
     }
 
+    static final class Edit {
+        final ItemStack stack;
+        final String reason;
+
+        Edit(ItemStack stack, String reason) {
+            this.stack = stack;
+            this.reason = reason;
+        }
+    }
+
+    static Edit evaluate(ItemStack gear, Enchantment enchant, int rank, boolean remove) {
+        String reason = reason(gear, enchant, rank, remove);
+        if (!reason.isEmpty()) return new Edit(ItemStack.EMPTY, reason);
+        ItemStack result = output(gear, enchant, rank, remove);
+        if (result.isEmpty()) return new Edit(result, "ineligible");
+        return new Edit(result, remove ? "" : PackPolicy.capReason(result, true));
+    }
+
     static boolean applicable(ItemStack gear, Enchantment enchant, Map<Enchantment,Integer> applied) {
         boolean book = gear.getItem() == Items.BOOK || gear.getItem() instanceof ItemEnchantedBook;
         if (book ? !enchant.isAllowedOnBooks() : !enchant.canApply(gear)) return false;

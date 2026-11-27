@@ -17,6 +17,26 @@ final class RecipePage {
     private int page;
     private final Map<net.minecraft.util.ResourceLocation,List<RecipeCatalog.Recipe>> levels = new LinkedHashMap<>();
 
+    static final class BookOffer {
+        final int slot;
+        final ItemStack original;
+        BookOffer(int slot, ItemStack original) { this.slot = slot; this.original = original.copy(); }
+    }
+    private final Map<RecipeCatalog.Recipe,BookOffer> books = new HashMap<>();
+    private final Set<RecipeCatalog.Recipe> materials = new HashSet<>();
+    BookOffer book(RecipeCatalog.Recipe recipe) { return books.get(recipe); }
+
+    boolean hasMaterials(RecipeCatalog.Recipe recipe) { return materials.contains(recipe); }
+
+    private String unavailable = "";
+    private final Set<RecipeCatalog.Recipe> retained = new HashSet<>();
+
+    private boolean payableTarget(ItemStack gear, Enchantment enchant, int rank) {
+        String reason = GearEdit.evaluate(gear, enchant, rank, false).reason;
+        if ("cap".equals(reason) || "policy_error".equals(reason)) unavailable = reason;
+        return reason.isEmpty();
+    }
+
     boolean changeRank(int index, int direction) {
         RecipeCatalog.Recipe current = row(index);
         if (current == null) return false;
@@ -33,9 +53,18 @@ final class RecipePage {
         return index >= 0 && index < ROWS && i < entries.size() ? entries.get(i) : null;
     }
 
-    void filter(RecipeCatalog catalog, ItemStack gear, boolean removal, BitSet matches) {
+    void filter(RecipeCatalog catalog, ItemStack gear, boolean removal, BitSet matches, IInventory stock, IInventory archive, boolean preserve) {
+        Map<net.minecraft.util.ResourceLocation,RecipeCatalog.Recipe> previous = new HashMap<>();
+        if (preserve) for (RecipeCatalog.Recipe recipe : entries) previous.put(recipe.enchantment, recipe);
+        Map<RecipeCatalog.Recipe,BookOffer> oldBooks = new HashMap<>(books);
+        Set<RecipeCatalog.Recipe> oldMaterials = new HashSet<>(materials);
+        int previousPage = page;
+        unavailable = "";
+        retained.clear();
         entries.clear();
         levels.clear();
+        books.clear();
+        materials.clear();
         page = 0;
         Map<Enchantment,Integer> applied = GearEdit.applied(gear);
         if (removal) {
@@ -47,20 +76,55 @@ final class RecipePage {
             }
             return;
         }
+        boolean fundedOnly = !gear.isEmpty();
+        Set<RecipeCatalog.Recipe> candidates = new LinkedHashSet<>();
         for (RecipeCatalog.Recipe recipe : catalog.entries()) {
             Enchantment enchant = Enchantment.getEnchantmentByLocation(recipe.enchantment.toString());
-            if (PackPolicy.availability(enchant) != PackPolicy.Availability.ENABLED || (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant)))) continue;
-            int current = applied.getOrDefault(enchant, 0);
-            if (current > recipe.rank) continue;
-            if (!gear.isEmpty() && current != recipe.rank && !GearEdit.applicable(gear, enchant, applied)) continue;
-            levels.computeIfAbsent(recipe.enchantment, key -> new ArrayList<>()).add(recipe);
+            if (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant))) continue;
+            if (fundedOnly) {
+                if (IngredientAllocation.debit(recipe.ingredients, stock) == null || !payableTarget(gear, enchant, recipe.rank)) continue;
+            } else if (PackPolicy.availability(enchant) != PackPolicy.Availability.ENABLED) continue;
+            materials.add(recipe);
+            candidates.add(recipe);
         }
+        if (fundedOnly && catalog.fileError == null) {
+            Map<String,RecipeCatalog.Recipe> bookOnly = new HashMap<>();
+            for (int slot = 0; slot < archive.getSizeInventory(); slot++) {
+                ItemStack book = archive.getStackInSlot(slot);
+                if (!(book.getItem() instanceof ItemEnchantedBook) || book.getCount() != 1) continue;
+                for (Map.Entry<Enchantment,Integer> stored : GearEdit.applied(book).entrySet()) {
+                    Enchantment enchant = stored.getKey();
+                    int rank = stored.getValue();
+                    if (enchant == null || rank <= 0 || (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant)))) continue;
+                    if (!GearEdit.reason(book, enchant, rank, true).isEmpty() || !payableTarget(gear, enchant, rank)) continue;
+                    RecipeCatalog.Recipe recipe = catalog.find(enchant.getRegistryName(), rank);
+                    if (recipe == null) recipe = bookOnly.computeIfAbsent(enchant.getRegistryName() + "#" + rank,
+                            k -> RecipeCatalog.Recipe.applied(enchant.getRegistryName(), rank));
+                    if (books.containsKey(recipe) || GearEdit.output(book, enchant, rank, true).isEmpty()) continue;
+                    books.put(recipe, new BookOffer(slot, book));
+                    candidates.add(recipe);
+                }
+            }
+        }
+        for (RecipeCatalog.Recipe recipe : candidates)
+            levels.computeIfAbsent(recipe.enchantment, key -> new ArrayList<>()).add(recipe);
         for (List<RecipeCatalog.Recipe> choices : levels.values()) {
             choices.sort(Comparator.comparingInt(r -> r.rank));
             RecipeCatalog.Recipe first = choices.get(0);
-            Enchantment enchant = Enchantment.getEnchantmentByLocation(first.enchantment.toString());
-            entries.add(choices.size() > 1 && applied.getOrDefault(enchant, 0) == first.rank ? choices.get(1) : first);
+            RecipeCatalog.Recipe old = previous.get(first.enchantment);
+            RecipeCatalog.Recipe selected = first;
+            for (RecipeCatalog.Recipe candidate : choices) {
+                if (old == null || candidate.rank != old.rank) continue;
+                selected = candidate;
+                BookOffer before = oldBooks.get(old), after = books.get(candidate);
+                boolean sameBook = before == null ? after == null : after != null && before.slot == after.slot
+                        && ItemStack.areItemStacksEqual(before.original, after.original);
+                if (sameBook && oldMaterials.contains(old) == materials.contains(candidate)) retained.add(candidate);
+                break;
+            }
+            entries.add(selected);
         }
+        if (preserve) page = Math.min(previousPage, pages() - 1);
     }
 
     private int pages() { return Math.max(1, (entries.size() + ROWS - 1) / ROWS); }
@@ -81,9 +145,12 @@ final class RecipePage {
         header.setInteger("pages", pages());
         String empty = removal ? "no_applied" : "no_recipes";
         if (!removal && catalog.fileError != null) empty = "catalog_error";
+        else if (!removal && !unavailable.isEmpty()) empty = unavailable;
+        else if (!removal && !gear.isEmpty()) empty = searching ? "no_matching_enchants" : "no_funded";
         else if (!removal && catalog.size() == 0) empty = "catalog_empty";
         else if (searching) empty = "no_matching_enchants";
         header.setString("empty", empty);
+        header.setString("status", unavailable);
         NBTTagList rows = new NBTTagList();
         int start = page * ROWS;
         int end = Math.min(entries.size(), start + ROWS);
@@ -94,13 +161,17 @@ final class RecipePage {
             NBTTagCompound row = new NBTTagCompound();
             row.setInteger("enchant", Enchantment.getEnchantmentID(enchant));
             row.setInteger("rank", recipe.rank);
+            row.setBoolean("retained", retained.contains(recipe));
             if (!removal) {
                 List<RecipeCatalog.Recipe> choices = levels.get(recipe.enchantment);
                 int selected = choices.indexOf(recipe);
                 row.setBoolean("lower", selected > 0);
                 row.setBoolean("higher", selected + 1 < choices.size());
             }
-            row.setInteger("lines", removal ? 0 : recipe.ingredients.size());
+            boolean material = materials.contains(recipe);
+            row.setBoolean("material", material);
+            row.setBoolean("book", books.containsKey(recipe));
+            row.setInteger("lines", material ? recipe.ingredients.size() : 0);
             row.setString("reason", GearEdit.reason(gear, enchant, recipe.rank, removal));
             row.setBoolean("applied", applied.getOrDefault(enchant, 0) == recipe.rank);
             if (recipe.icon != null) row.setString("icon", recipe.icon.toString());
@@ -111,6 +182,7 @@ final class RecipePage {
         if (removal) return;
         for (int i = start; i < end; i++) {
             RecipeCatalog.Recipe recipe = entries.get(i);
+            if (!materials.contains(recipe)) continue;
             int[] counts = IngredientAllocation.counts(recipe.ingredients, stock);
             for (int offset = 0; offset < counts.length; offset += 8) {
                 NBTTagList costs = new NBTTagList();
