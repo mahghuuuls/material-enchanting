@@ -174,7 +174,6 @@ public final class TableContainer extends Container {
             ticket = 0;
             TableStock.of(tile).commitBook(offer.slot, plain ? ItemStack.EMPTY : remainder,
                     () -> work.setInventorySlotContents(0, output));
-            if (plain) owner.inventory.placeItemBackInInventory(owner.world, remainder);
             return "";
         }
         ticket = 0;
