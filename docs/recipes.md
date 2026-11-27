@@ -28,3 +28,5 @@ Use a registered enchantment ID, one positive target rank up to the pack's maxim
 An invalid definition is omitted. Duplicate definitions of the same enchantment and rank are all omitted. A file that cannot be parsed disables applications. Enable `catalog.diagnostics` in `config/materialenchanting.cfg` and restart to see entry-specific reasons in the server log.
 
 With an item in the work slot, Enchant shows ranks available from stored materials or an enchanted book in the archive. A book supplies its exact rank even if the pack has no recipe for it. When both sources are available, the chest below Apply means materials. Click it to switch to the book, then confirm. Other enchantments stay on the archived book. Transferring its last enchantment consumes the archived book. Removing the last enchantment from a book on the Disenchant tab leaves a plain book. The Recipes tab lists configured prices regardless of stock.
+
+To protect curses from the Disenchant tab, set `table.allowCurseRemoval` to `false` in `config/materialenchanting.cfg`. It defaults to `true`. Removing an enchantment does not refund its price.
