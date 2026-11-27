@@ -17,7 +17,8 @@ class CommonDependenciesTest {
                 for (String line : source.split("\n")) {
                     if (!line.startsWith("import ")) continue;
                     assertFalse(line.contains(".client.") || line.contains(".onlysomanyenchants.")
-                            || line.contains(".enchdesc."), relative + ": " + line);
+                            || line.contains(".enchdesc.") || line.contains(".enchcontrol.")
+                            || line.contains(".novanillaxp.") || line.contains(".inspirations."), relative + ": " + line);
                 }
             }
         }

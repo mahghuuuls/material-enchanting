@@ -1,5 +1,6 @@
 package com.mahghuuuls.materialenchanting.catalog;
 
+import com.mahghuuuls.materialenchanting.container.PackPolicy.Availability;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,8 +18,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class CatalogLoaderTest {
     @TempDir Path directory;
     private Path path() { return directory.resolve("catalog/recipes.json"); }
+    private int maximum = 5;
+    private Availability availability =
+            Availability.ENABLED;
     private final CatalogLoader.Registry registry = new CatalogLoader.Registry() {
-        public int maximum(ResourceLocation id) { return id.toString().equals("minecraft:efficiency") ? 5 : 0; }
+        public boolean registered(ResourceLocation id) { return id.toString().equals("minecraft:efficiency"); }
+        public int maximum(ResourceLocation id) { return maximum; }
+        public Availability availability(ResourceLocation id) { return availability; }
         public Item item(ResourceLocation id) { return id.toString().equals("minecraft:wool") ? Item.getItemFromBlock(Blocks.WOOL) : null; }
         public int ore(String name) { if (name.equals("imp001Mixed")) return OreDictionary.getOreID(name);
             return name.equals("ingotCopper") ? 42 : -1; }
@@ -33,6 +39,16 @@ class CatalogLoaderTest {
         Files.createDirectories(path().getParent());
         Files.write(path(), json.getBytes(StandardCharsets.UTF_8));
         return CatalogLoader.load(path(), registry);
+    }
+
+    @Test void reportsDisabledPolicyBeforeCheckingZeroMaximum() throws IOException {
+        maximum = 0;
+        String input = "[" + recipe(1) + "]";
+        assertTrue(load(input).rejected.get(0).contains("exceeds maximum 0"));
+        availability = Availability.DISABLED;
+        assertTrue(load(input).rejected.get(0).contains("disabled by pack policy"));
+        availability = Availability.UNAVAILABLE;
+        assertTrue(load(input).rejected.get(0).contains("cannot read enchantment policy"));
     }
 
     @Test void optionalIconIsIndependentOfIngredients() throws IOException {

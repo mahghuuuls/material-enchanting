@@ -1,5 +1,6 @@
 package com.mahghuuuls.materialenchanting.catalog;
 
+import com.mahghuuuls.materialenchanting.container.PackPolicy;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,16 +31,23 @@ import java.util.Map;
 
 public final class CatalogLoader {
     interface Registry {
+        boolean registered(ResourceLocation id);
         int maximum(ResourceLocation id);
+        default PackPolicy.Availability availability(ResourceLocation id) { return PackPolicy.Availability.ENABLED; }
         Item item(ResourceLocation id);
         int ore(String name);
     }
 
     private static final Registry FORGE = new Registry() {
+        public boolean registered(ResourceLocation id) { return ForgeRegistries.ENCHANTMENTS.containsKey(id); }
+
         public int maximum(ResourceLocation id) {
-            if (!ForgeRegistries.ENCHANTMENTS.containsKey(id)) return 0;
             Enchantment enchantment = ForgeRegistries.ENCHANTMENTS.getValue(id);
-            return enchantment == null ? 0 : enchantment.getMaxLevel();
+            return PackPolicy.maximum(enchantment);
+        }
+
+        public PackPolicy.Availability availability(ResourceLocation id) {
+            return PackPolicy.availability(ForgeRegistries.ENCHANTMENTS.getValue(id));
         }
 
         public Item item(ResourceLocation id) {
@@ -98,8 +106,11 @@ public final class CatalogLoader {
                     }
                     throw new IllegalArgumentException("duplicate enchantment and rank; keep one definition");
                 }
+                if (!registry.registered(id)) throw new IllegalArgumentException("unknown enchantment; check its registry name");
+                PackPolicy.Availability policy = registry.availability(id);
+                if (policy != PackPolicy.Availability.ENABLED) throw new IllegalArgumentException(policy.diagnostic);
                 int maximum = registry.maximum(id);
-                if (maximum <= 0) throw new IllegalArgumentException("unknown enchantment; check its registry name");
+                if (maximum < 0) throw new IllegalArgumentException(PackPolicy.Availability.UNAVAILABLE.diagnostic);
                 if (rank > maximum) throw new IllegalArgumentException("requested rank " + rank + " exceeds maximum " + maximum);
                 JsonElement cost = entry.get("ingredients");
                 if (cost == null || !cost.isJsonArray() || cost.getAsJsonArray().size() == 0) {

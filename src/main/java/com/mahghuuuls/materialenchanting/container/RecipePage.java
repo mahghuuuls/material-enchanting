@@ -49,7 +49,7 @@ final class RecipePage {
         }
         for (RecipeCatalog.Recipe recipe : catalog.entries()) {
             Enchantment enchant = Enchantment.getEnchantmentByLocation(recipe.enchantment.toString());
-            if (!PackPolicy.enabled(enchant) || (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant)))) continue;
+            if (PackPolicy.availability(enchant) != PackPolicy.Availability.ENABLED || (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant)))) continue;
             int current = applied.getOrDefault(enchant, 0);
             if (current > recipe.rank) continue;
             if (!gear.isEmpty() && current != recipe.rank && !GearEdit.applicable(gear, enchant, applied)) continue;
