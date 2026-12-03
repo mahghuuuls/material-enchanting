@@ -18,13 +18,9 @@ import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 
 public final class TableContainer extends Container {
-    private final InventoryBasic work = new InventoryBasic("materialenchanting.work", false, 1) {
-        @Override public void markDirty() {
-            ticket = 0;
-            refilter = true;
-            super.markDirty();
-        }
-    };
+    private final TableStock tableStock;
+    private final IInventory work;
+    private long offeredRevision;
     private final TileEntity tile;
     private final EntityPlayer owner;
     public static final int WORK = TableStock.SIZE;
@@ -50,6 +46,8 @@ public final class TableContainer extends Container {
     public TableContainer(EntityPlayer owner, TileEntity tile, IInventory stock, IInventory books) {
         this.tile = tile;
         this.owner = owner;
+        this.tableStock = TableStock.of(tile);
+        this.work = tableStock.equipment();
         for (int i = 0; i < TableStock.SIZE; i++)
             addSlotToContainer(new ViewSlot(stock, i, 8 + 18 * (i % 9), 18 + 18 * (i / 9)));
         addSlotToContainer(new ViewSlot(work, 0, 8, 18) {
@@ -79,6 +77,7 @@ public final class TableContainer extends Container {
 
     @Override public void detectAndSendChanges() {
         if (watchingRecipes) {
+            refilter |= offeredRevision != tableStock.equipmentRevision();
             refilter |= !ItemStack.areItemStacksEqual(getSlot(WORK).getStack(), inventoryItemStacks.get(WORK));
             boolean preserveSelection = !refilter;
             boolean stockChanged = false;
@@ -100,6 +99,7 @@ public final class TableContainer extends Container {
                 }
                 ticket = NEXT_TICKET.incrementAndGet();
                 offeredGear = gear.copy();
+                offeredRevision = tableStock.equipmentRevision();
                 recipePage.send((net.minecraft.entity.player.EntityPlayerMP) owner, windowId, catalog, getSlot(0).inventory, gear, ticket, epoch, view == DISENCHANT, matches != null);
                 refresh = false;
                 refilter = false;
@@ -145,7 +145,8 @@ public final class TableContainer extends Container {
 
     private String commit(long expected, int index, boolean useBook) {
         ItemStack gear = work.getStackInSlot(0);
-        if (expected == 0 || expected != ticket || !ItemStack.areItemStacksEqual(offeredGear, gear)) return "stale";
+        if (expected == 0 || expected != ticket || offeredRevision != tableStock.equipmentRevision()
+                || !ItemStack.areItemStacksEqual(offeredGear, gear)) return "stale";
         RecipeCatalog.Recipe recipe = recipePage.row(index);
         if (recipe == null) return "stale";
         boolean remove = view == DISENCHANT;
@@ -172,13 +173,12 @@ public final class TableContainer extends Container {
             if (remainder.isEmpty()) return "stale";
             boolean plain = remainder.getItem() == net.minecraft.init.Items.BOOK;
             ticket = 0;
-            TableStock.of(tile).commitBook(offer.slot, plain ? ItemStack.EMPTY : remainder,
-                    () -> work.setInventorySlotContents(0, output));
+            tableStock.commitBook(offer.slot, plain ? ItemStack.EMPTY : remainder, output);
             return "";
         }
         ticket = 0;
         if (remove) work.setInventorySlotContents(0, output);
-        else TableStock.of(tile).commitPayment(debit, () -> work.setInventorySlotContents(0, output));
+        else tableStock.commitPayment(debit, output);
         return "";
     }
 
@@ -246,10 +246,5 @@ public final class TableContainer extends Container {
         else slot.onSlotChanged();
         slot.onTake(player, stack);
         return before;
-    }
-
-    @Override public void onContainerClosed(EntityPlayer player) {
-        super.onContainerClosed(player);
-        if (!player.world.isRemote) clearContainer(player, player.world, work);
     }
 }

@@ -43,6 +43,43 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
         }
     };
 
+    private long equipmentRevision;
+    private final InventoryBasic equipment = new InventoryBasic("materialenchanting.work", false, 1) {
+        private ItemStack previousStack = ItemStack.EMPTY;
+        private ItemStack previousContents = ItemStack.EMPTY;
+
+        @Override public int getInventoryStackLimit() { return 1; }
+
+        @Override public void markDirty() {
+            ItemStack stack = getStackInSlot(0);
+            // Slot clicks can signal dirty without moving anything. Identity detects equal replacements;
+            // the copy detects edits made to the existing stack before the slot reports a change.
+            if (stack == previousStack && ItemStack.areItemStacksEqual(stack, previousContents)) return;
+            previousStack = stack;
+            previousContents = stack.copy();
+            equipmentRevision++;
+            TableStock.this.markDirty();
+        }
+
+        @Override public ItemStack removeStackFromSlot(int slot) {
+            ItemStack removed = super.removeStackFromSlot(slot);
+            if (!removed.isEmpty()) markDirty();
+            return removed;
+        }
+
+        @Override public void clear() {
+            removeStackFromSlot(0);
+        }
+    };
+
+    public InventoryBasic equipment() {
+        return equipment;
+    }
+
+    public long equipmentRevision() {
+        return equipmentRevision;
+    }
+
     public InventoryBasic books() {
         return books;
     }
@@ -87,11 +124,11 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
 
     private boolean committing;
 
-    public void commitBook(int slot, ItemStack remainder, Runnable publishWork) {
+    public void commitBook(int slot, ItemStack remainder, ItemStack output) {
         committing = true;
         try {
             books.setInventorySlotContents(slot, remainder);
-            publishWork.run();
+            equipment.setInventorySlotContents(0, output);
         } finally {
             committing = false;
             markDirty();
@@ -99,7 +136,7 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
     }
 
     /** Prepare all replacement stacks before publishing anything. Work-slot callbacks see the final stock. */
-    public void commitPayment(int[] debit, Runnable publishWork) {
+    public void commitPayment(int[] debit, ItemStack output) {
         ItemStack[] replacements = new ItemStack[debit.length];
         for (int i = 0; i < debit.length; i++) {
             if (debit[i] == 0) continue;
@@ -111,7 +148,7 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
         try {
             for (int i = 0; i < replacements.length; i++)
                 if (replacements[i] != null) setInventorySlotContents(i, replacements[i]);
-            publishWork.run();
+            equipment.setInventorySlotContents(0, output);
         } finally {
             committing = false;
             markDirty();
@@ -131,7 +168,8 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
     public NBTBase serializeNBT() {
         if (isLocked()) return unreadable.copy();
         NBTTagCompound data = new NBTTagCompound();
-        data.setInteger("Version", 2);
+        data.setInteger("Version", 3);
+        data.setTag("Equipment", encode(equipment));
         data.setTag("Items", encode(this));
         data.setTag("Books", encode(books));
         return data;
@@ -156,12 +194,15 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
         if (!(raw instanceof NBTTagCompound)) return;
         NBTTagCompound data = (NBTTagCompound) raw;
         int version = data.getInteger("Version");
-        if (!data.hasKey("Version", NBT.TAG_INT) || (version != 1 && version != 2)) return;
+        if (!data.hasKey("Version", NBT.TAG_INT) || (version < 1 || version > 3)) return;
         ItemStack[] items = decode(data, "Items", SIZE, false);
         ItemStack[] archive = version == 1 ? new ItemStack[BOOK_SLOTS] : decode(data, "Books", BOOK_SLOTS, true);
+        ItemStack[] work = version < 3 ? new ItemStack[1] : decode(data, "Equipment", 1, false);
+        if (work == null || (work[0] != null && work[0].getCount() != 1) || (version < 3 && data.hasKey("Equipment"))) return;
         if (items == null || archive == null || (version == 1 && data.hasKey("Books"))) return;
         restore(this, items);
         restore(books, archive);
+        restore(equipment, work);
         unreadable = null;
     }
 
@@ -205,6 +246,7 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
     public void dropAt(World world, BlockPos pos) {
         dropInventory(this, world, pos);
         dropInventory(books, world, pos);
+        dropInventory(equipment, world, pos);
     }
 
     private static void dropInventory(InventoryBasic inventory, World world, BlockPos pos) {

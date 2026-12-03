@@ -35,8 +35,8 @@ configurations {
 
 dependencies {
     runtimeOnly "zone.rong:mixinbooter:12.1"
-    // Agent Test Toolkit 1.10.0 for disposable development runtimes.
-    runtimeOnly rfg.deobf('curse.maven:agent-test-toolkit-1643535:9753390')
+    // Agent Test Toolkit 1.11.0 for disposable development runtimes.
+    runtimeOnly rfg.deobf('curse.maven:agent-test-toolkit-1643535:9934723')
 
     // Include StripLatestForgeRequirements by default for the dev env, saves everyone a hassle
     runtimeOnly 'com.cleanroommc:strip-latest-forge-requirements:1.0'
