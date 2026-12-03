@@ -28,15 +28,21 @@ final class GearEdit {
             if (current != rank) return "stale";
             return enchant.isCurse() && !MaterialEnchantingMod.instance.allowCurseRemoval() ? "curse_locked" : "";
         }
+        String rankReason = rankReason(enchant, rank);
+        if (!rankReason.isEmpty()) return rankReason;
+        if (current >= rank) return "applied";
+        if (!applicable(gear, enchant, applied)) return "ineligible";
+        return PackPolicy.capReason(gear, current > 0);
+    }
+
+    static String rankReason(Enchantment enchant, int rank) {
         PackPolicy.Availability policy = PackPolicy.availability(enchant);
         if (policy == PackPolicy.Availability.UNAVAILABLE) return "policy_error";
         if (policy == PackPolicy.Availability.DISABLED) return "ineligible";
         int maximum = PackPolicy.maximum(enchant);
         if (maximum < 0) return "policy_error";
         if (rank > maximum || rank > Short.MAX_VALUE) return "ineligible";
-        if (current >= rank) return "applied";
-        if (!applicable(gear, enchant, applied)) return "ineligible";
-        return PackPolicy.capReason(gear, current > 0);
+        return "";
     }
 
     static final class Edit {

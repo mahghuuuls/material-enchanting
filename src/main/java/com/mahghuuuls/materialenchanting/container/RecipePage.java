@@ -31,8 +31,8 @@ final class RecipePage {
     private String unavailable = "";
     private final Set<RecipeCatalog.Recipe> retained = new HashSet<>();
 
-    private boolean payableTarget(ItemStack gear, Enchantment enchant, int rank) {
-        String reason = GearEdit.evaluate(gear, enchant, rank, false).reason;
+    private boolean eligibleTarget(ItemStack gear, Enchantment enchant, int rank) {
+        String reason = gear.isEmpty() ? GearEdit.rankReason(enchant, rank) : GearEdit.evaluate(gear, enchant, rank, false).reason;
         if ("cap".equals(reason) || "policy_error".equals(reason)) unavailable = reason;
         return reason.isEmpty();
     }
@@ -53,7 +53,7 @@ final class RecipePage {
         return index >= 0 && index < ROWS && i < entries.size() ? entries.get(i) : null;
     }
 
-    void filter(RecipeCatalog catalog, ItemStack gear, boolean removal, BitSet matches, IInventory stock, IInventory archive, boolean preserve) {
+    void filter(RecipeCatalog catalog, ItemStack gear, int view, BitSet matches, IInventory stock, IInventory archive, boolean preserve) {
         Map<net.minecraft.util.ResourceLocation,RecipeCatalog.Recipe> previous = new HashMap<>();
         if (preserve) for (RecipeCatalog.Recipe recipe : entries) previous.put(recipe.enchantment, recipe);
         Map<RecipeCatalog.Recipe,BookOffer> oldBooks = new HashMap<>(books);
@@ -67,7 +67,7 @@ final class RecipePage {
         materials.clear();
         page = 0;
         Map<Enchantment,Integer> applied = GearEdit.applied(gear);
-        if (removal) {
+        if (view == TableContainer.DISENCHANT) {
             for (Map.Entry<Enchantment,Integer> entry : applied.entrySet()) {
                 Enchantment enchant = entry.getKey();
                 if (enchant == null || (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant)))) continue;
@@ -76,18 +76,17 @@ final class RecipePage {
             }
             return;
         }
-        boolean fundedOnly = !gear.isEmpty();
+        boolean apply = view == TableContainer.WORKSTATION;
         Set<RecipeCatalog.Recipe> candidates = new LinkedHashSet<>();
         for (RecipeCatalog.Recipe recipe : catalog.entries()) {
             Enchantment enchant = Enchantment.getEnchantmentByLocation(recipe.enchantment.toString());
             if (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant))) continue;
-            if (fundedOnly) {
-                if (IngredientAllocation.debit(recipe.ingredients, stock) == null || !payableTarget(gear, enchant, recipe.rank)) continue;
-            } else if (PackPolicy.availability(enchant) != PackPolicy.Availability.ENABLED) continue;
+            if (apply && IngredientAllocation.debit(recipe.ingredients, stock) == null) continue;
+            if (!eligibleTarget(gear, enchant, recipe.rank)) continue;
             materials.add(recipe);
             candidates.add(recipe);
         }
-        if (fundedOnly && catalog.fileError == null) {
+        if (apply && catalog.fileError == null) {
             Map<String,RecipeCatalog.Recipe> bookOnly = new HashMap<>();
             for (int slot = 0; slot < archive.getSizeInventory(); slot++) {
                 ItemStack book = archive.getStackInSlot(slot);
@@ -96,7 +95,7 @@ final class RecipePage {
                     Enchantment enchant = stored.getKey();
                     int rank = stored.getValue();
                     if (enchant == null || rank <= 0 || (matches != null && !matches.get(Enchantment.getEnchantmentID(enchant)))) continue;
-                    if (!GearEdit.reason(book, enchant, rank, true).isEmpty() || !payableTarget(gear, enchant, rank)) continue;
+                    if (!GearEdit.reason(book, enchant, rank, true).isEmpty() || !eligibleTarget(gear, enchant, rank)) continue;
                     RecipeCatalog.Recipe recipe = catalog.find(enchant.getRegistryName(), rank);
                     if (recipe == null) recipe = bookOnly.computeIfAbsent(enchant.getRegistryName() + "#" + rank,
                             k -> RecipeCatalog.Recipe.applied(enchant.getRegistryName(), rank));
@@ -136,7 +135,8 @@ final class RecipePage {
         return true;
     }
 
-    void send(EntityPlayerMP player, int window, RecipeCatalog catalog, IInventory stock, ItemStack gear, long ticket, long epoch, boolean removal, boolean searching) {
+    void send(EntityPlayerMP player, int window, RecipeCatalog catalog, IInventory stock, ItemStack gear, long ticket, long epoch, int view, boolean searching) {
+        boolean removal = view == TableContainer.DISENCHANT;
         NBTTagCompound header = new NBTTagCompound();
         header.setLong("ticket", ticket);
         header.setLong("epoch", epoch);
@@ -146,9 +146,9 @@ final class RecipePage {
         String empty = removal ? "no_applied" : "no_recipes";
         if (!removal && catalog.fileError != null) empty = "catalog_error";
         else if (!removal && !unavailable.isEmpty()) empty = unavailable;
-        else if (!removal && !gear.isEmpty()) empty = searching ? "no_matching_enchants" : "no_funded";
-        else if (!removal && catalog.size() == 0) empty = "catalog_empty";
+        else if (!removal && catalog.size() == 0 && books.isEmpty()) empty = "catalog_empty";
         else if (searching) empty = "no_matching_enchants";
+        else if (view == TableContainer.WORKSTATION) empty = "no_funded";
         header.setString("empty", empty);
         header.setString("status", unavailable);
         NBTTagList rows = new NBTTagList();

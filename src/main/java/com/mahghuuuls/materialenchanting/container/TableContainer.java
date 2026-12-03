@@ -23,6 +23,7 @@ public final class TableContainer extends Container {
     private long offeredRevision;
     private final TileEntity tile;
     private final EntityPlayer owner;
+    public static final int PLAYER_PANEL_Y = 125;
     public static final int WORK = TableStock.SIZE;
     private static final int PLAYER = WORK + 1;
 
@@ -54,8 +55,8 @@ public final class TableContainer extends Container {
             @Override public int getSlotStackLimit() { return 1; }
         });
         for (int i = 0; i < 27; i++)
-            addSlotToContainer(new Slot(owner.inventory, 9 + i, 8 + 18 * (i % 9), 140 + 18 * (i / 9)));
-        for (int i = 0; i < 9; i++) addSlotToContainer(new Slot(owner.inventory, i, 8 + 18 * i, 198));
+            addSlotToContainer(new Slot(owner.inventory, 9 + i, 8 + 18 * (i % 9), PLAYER_PANEL_Y + 14 + 18 * (i / 9)));
+        for (int i = 0; i < 9; i++) addSlotToContainer(new Slot(owner.inventory, i, 8 + 18 * i, PLAYER_PANEL_Y + 72));
         for (int i = 0; i < TableStock.BOOK_SLOTS; i++) {
             addSlotToContainer(new ViewSlot(books, i, -10000, -10000) {
                 @Override public int getSlotStackLimit() { return 1; }
@@ -83,7 +84,7 @@ public final class TableContainer extends Container {
             boolean stockChanged = false;
             for (int i = 0; !stockChanged && i < WORK; i++)
                 stockChanged = !ItemStack.areItemStacksEqual(getSlot(i).getStack(), inventoryItemStacks.get(i));
-            if (view == WORKSTATION && !getSlot(WORK).getStack().isEmpty()) {
+            if (view == WORKSTATION) {
                 for (int i = BOOK_START; !stockChanged && i < inventorySlots.size(); i++)
                     stockChanged = !ItemStack.areItemStacksEqual(getSlot(i).getStack(), inventoryItemStacks.get(i));
                 refilter |= stockChanged;
@@ -92,15 +93,15 @@ public final class TableContainer extends Container {
             if ((refilter || refresh) && showsRecipes() && canInteractWith(owner)) {
                 com.mahghuuuls.materialenchanting.catalog.RecipeCatalog catalog =
                         com.mahghuuuls.materialenchanting.MaterialEnchantingMod.instance.getCatalog();
-                ItemStack gear = view == GUIDE ? ItemStack.EMPTY : getSlot(WORK).getStack();
+                ItemStack gear = getSlot(WORK).getStack();
                 if (refilter) {
-                    recipePage.filter(catalog, gear, view == DISENCHANT, matches, getSlot(0).inventory, getSlot(BOOK_START).inventory, preserveSelection);
+                    recipePage.filter(catalog, gear, view, matches, getSlot(0).inventory, getSlot(BOOK_START).inventory, preserveSelection);
                     epoch++;
                 }
                 ticket = NEXT_TICKET.incrementAndGet();
                 offeredGear = gear.copy();
                 offeredRevision = tableStock.equipmentRevision();
-                recipePage.send((net.minecraft.entity.player.EntityPlayerMP) owner, windowId, catalog, getSlot(0).inventory, gear, ticket, epoch, view == DISENCHANT, matches != null);
+                recipePage.send((net.minecraft.entity.player.EntityPlayerMP) owner, windowId, catalog, getSlot(0).inventory, gear, ticket, epoch, view, matches != null);
                 refresh = false;
                 refilter = false;
             }
@@ -200,7 +201,7 @@ public final class TableContainer extends Container {
 
     private boolean accessible(int index) {
         if (index < WORK) return view == ITEMS;
-        if (index == WORK) return isEditing();
+        if (index == WORK) return showsRecipes();
         return index < BOOK_START || view == BOOKS;
     }
 
@@ -238,7 +239,7 @@ public final class TableContainer extends Container {
             moved = TableStock.isArchiveBook(stack) && mergeItemStack(stack, BOOK_START, inventorySlots.size(), false);
         } else if (view == ITEMS) {
             moved = mergeItemStack(stack, 0, WORK, false);
-        } else if (isEditing()) {
+        } else if (showsRecipes()) {
             moved = !getSlot(WORK).getHasStack() && mergeItemStack(stack, WORK, WORK + 1, false);
         } else return ItemStack.EMPTY;
         if (!moved) return ItemStack.EMPTY;

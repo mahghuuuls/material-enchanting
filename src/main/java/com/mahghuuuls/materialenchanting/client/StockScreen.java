@@ -78,7 +78,7 @@ final class StockScreen extends GuiContainer {
         super.initGui();
         buttonList.clear();
         if (searchFont == null) searchFont = new SearchFont(mc);
-        addButton(new ViewTab(TableContainer.WORKSTATION, I18n.format("container.enchant"), ItemStack.EMPTY));
+        addButton(new ViewTab(TableContainer.WORKSTATION, label("apply"), ItemStack.EMPTY));
         addButton(new ViewTab(TableContainer.ITEMS, label("items"), new ItemStack(Blocks.CHEST)));
         addButton(new ViewTab(TableContainer.BOOKS, label("books"), new ItemStack(Items.ENCHANTED_BOOK)));
         addButton(new ViewTab(TableContainer.DISENCHANT, label("disenchant"), ItemStack.EMPTY));
@@ -262,7 +262,7 @@ final class StockScreen extends GuiContainer {
     private void layoutSlots() {
         for (int i = 0; i < TableStock.SIZE; i++)
             place(table.getSlot(i), table.view() == TableContainer.ITEMS ? i : -1);
-        place(table.getSlot(TableContainer.WORK), table.isEditing() ? 0 : -1);
+        place(table.getSlot(TableContainer.WORK), table.showsRecipes() ? 0 : -1);
         for (int i = 0; i < TableStock.BOOK_SLOTS; i++)
             place(table.getSlot(TableContainer.BOOK_START + i), -1);
         if (table.view() != TableContainer.BOOKS) return;
@@ -411,7 +411,7 @@ final class StockScreen extends GuiContainer {
 
     @Override protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         String title = table.view() == TableContainer.GUIDE ? label("guide") : table.view() == TableContainer.BOOKS ? label("books")
-                : table.view() == TableContainer.ITEMS ? label("items") : table.view() == TableContainer.DISENCHANT ? label("disenchant") : I18n.format("container.enchant");
+                : table.view() == TableContainer.ITEMS ? label("items") : table.view() == TableContainer.DISENCHANT ? label("disenchant") : label("apply");
         if (search == null) fontRenderer.drawString(title, table.showsRecipes() ? 22 : 8, 6, 0x404040);
         fontRenderer.drawString(I18n.format("container.inventory"), 8, 128, 0x404040);
         if (table.showsRecipes())
@@ -426,12 +426,12 @@ final class StockScreen extends GuiContainer {
     @Override protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
         GlStateManager.color(1,1,1,1);
         mc.getTextureManager().bindTexture(CHEST);
-        drawTexturedModalRect(guiLeft, guiTop, 0, 0, 176, 125);
-        drawTexturedModalRect(guiLeft, guiTop + 125, 0, 126, 176, 97);
+        drawTexturedModalRect(guiLeft, guiTop, 0, 0, 176, TableContainer.PLAYER_PANEL_Y);
+        drawTexturedModalRect(guiLeft, guiTop + TableContainer.PLAYER_PANEL_Y, 0, 126, 176, 97);
         if (table.showsRecipes()) {
             drawRect(guiLeft + 7, guiTop + 17, guiLeft + 169, guiTop + 125, 0xffc6c6c6);
             mc.getTextureManager().bindTexture(CHEST);
-            if (table.isEditing()) drawTexturedModalRect(guiLeft + 7, guiTop + 17, 7, 17, 18, 18);
+            drawTexturedModalRect(guiLeft + 7, guiTop + 17, 7, 17, 18, 18);
             drawRect(guiLeft + 29, guiTop + 17, guiLeft + 169, guiTop + 123, 0xff777777);
             GlStateManager.color(1, 1, 1, 1);
             enchantList.drawRowBackgrounds(guiLeft, guiTop, mouseX - guiLeft, mouseY - guiTop);

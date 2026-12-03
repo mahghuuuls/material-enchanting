@@ -18,6 +18,7 @@ materialenchanting.disenchant=Disenchant
 materialenchanting.no_applied=No enchantments to remove.
 materialenchanting.no_matching_enchants=No matching enchantments.
 materialenchanting.select_first=Select an enchantment first.
+materialenchanting.apply=Apply
 materialenchanting.apply_named=Apply %s
 materialenchanting.remove_named=Remove %s
 materialenchanting.single_item=Place one item in the work slot.
