@@ -146,11 +146,12 @@ final class RecipePage {
         String empty = removal ? "no_applied" : "no_recipes";
         if (!removal && catalog.fileError != null) empty = "catalog_error";
         else if (!removal && !unavailable.isEmpty()) empty = unavailable;
+        else if (searching && view == TableContainer.WORKSTATION) empty = "no_matching_enchants";
         else if (!removal && catalog.size() == 0 && books.isEmpty()) empty = "catalog_empty";
         else if (searching) empty = "no_matching_enchants";
         else if (view == TableContainer.WORKSTATION) empty = "no_funded";
         header.setString("empty", empty);
-        header.setString("status", unavailable);
+        header.setString("status", "cap".equals(unavailable) ? "cap_filtered" : unavailable);
         NBTTagList rows = new NBTTagList();
         int start = page * ROWS;
         int end = Math.min(entries.size(), start + ROWS);

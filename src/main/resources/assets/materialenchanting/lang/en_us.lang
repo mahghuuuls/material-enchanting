@@ -24,6 +24,7 @@ materialenchanting.remove_named=Remove %s
 materialenchanting.single_item=Place one item in the work slot.
 materialenchanting.shortfall=More materials needed in Items.
 materialenchanting.curse_locked=Curse removal is disabled.
+materialenchanting.cap_filtered=The enchantment limit hides other choices.
 materialenchanting.cap=Enchantment limit reached. Remove an enchantment first.
 materialenchanting.policy_error=The pack enchantment rules could not be read.
 materialenchanting.stale=The selection changed. Select the enchantment again.
