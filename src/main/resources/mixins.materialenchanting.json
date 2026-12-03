@@ -4,6 +4,6 @@
   "compatibilityLevel": "JAVA_8",
   "package": "com.mahghuuuls.materialenchanting.mixin",
   "refmap": "mixins.materialenchanting.refmap.json",
-  "mixins": ["PlayerRemovalMixin", "TableActivationMixin", "TableChunkTagMixin"],
+  "mixins": ["ExplosionRemovalMixin", "PlayerRemovalMixin", "TableActivationMixin", "TableChunkTagMixin"],
   "injectors": { "defaultRequire": 1 }
 }

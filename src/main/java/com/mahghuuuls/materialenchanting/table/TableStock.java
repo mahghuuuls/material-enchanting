@@ -244,8 +244,12 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
     }
 
     public void dropAt(World world, BlockPos pos) {
+        dropEquipment(world, pos);
         dropInventory(this, world, pos);
         dropInventory(books, world, pos);
+    }
+
+    public void dropEquipment(World world, BlockPos pos) {
         dropInventory(equipment, world, pos);
     }
 
