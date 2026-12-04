@@ -4,13 +4,15 @@ Overhauls the enchanting table with configurable, item-based recipes.
 
 ## Table tabs
 
-The enchanting table has five tabs. **Enchant** applies enchantments, **Items** stores recipe materials, **Enchanted Books** stores and searches books, **Disenchant** removes individual enchantments, and **Recipes** lists the pack's material prices.
+The enchanting table has five tabs. **Apply** applies enchantments, **Items** stores recipe materials, **Enchanted Books** stores and searches books, **Disenchant** removes individual enchantments, and **Recipes** lists the pack's material prices.
 
 Enchanting costs no XP and requires no bookshelves. Stored enchanted books work immediately. Material recipes start empty so each pack can set its own prices.
 
-### Enchant
+### Apply
 
-The table enchants gear, plain books, and enchanted books. Its searchable list shows compatible enchantments available from stored materials or books. Ranks share a row. The arrows select the rank and the checkmark applies it.
+Each table holds gear, a plain book, or an enchanted book in one shared slot. It stays there when you close the screen. Anyone using the table can enchant it or take it. If someone swaps the item after you select an enchantment, the table cancels your selection. Nothing is spent. Select a rank again for the new item. Breaking the table drops the item once. Moving the table intact with [Carry On](https://www.curseforge.com/minecraft/mc-mods/carry-on) takes the item with it.
+
+With an item inserted, Apply shows compatible ranks you can pay for from this table. With the slot empty, you can browse funded ranks, including those supplied solely by an archived book. Ranks share a row. The arrows select the rank and the checkmark applies it.
 
 ![Sharpness V selected for a plain book, with the material payment chest below the green checkmark](docs/images/enchant.png)
 
@@ -42,9 +44,9 @@ The list shows the enchantments on the item being disenchanted. The minus button
 
 ### Recipes
 
-The searchable guide lists every valid configured material recipe, including ranks the table cannot currently afford. In both Recipes and Enchant, hovering over a rank shows its ingredients. Counts show available and required quantities: green `8/8` means the ingredient is covered, and red `3/8` means five more are needed. Shift + mouse wheel scrolls a long tooltip.
+Recipes keeps the item in the shared slot and shows the configured ranks it can receive, even when the table cannot pay. Its current enchantments, conflicts and the pack's enchantment cap all count. Remove the item to browse every enabled material recipe. In both Recipes and Apply, hovering over a rank shows its ingredients. Counts show available and required quantities: green `8/8` means the ingredient is covered, and red `3/8` means five more are needed. Shift + mouse wheel scrolls a long tooltip.
 
-![Recipes tab showing configured Sharpness and Knockback recipes and the search field](docs/images/recipes.png)
+![Recipes with a sword in the shared slot and Sharpness as its compatible recipe](docs/images/recipes.png)
 
 ## Configure material recipes
 
@@ -114,4 +116,4 @@ With curse removal disabled, curses stay on gear and books. An archived curse ca
 
 ## Installation
 
-Install Material Enchanting on the server and each client. The supported runtime is Cleanroom for Minecraft 1.12.2. The mod requires MixinBooter 12.1 or later. Cleanroom 0.7.14-alpha supplies it. [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter)
+Install Material Enchanting on the server and each client. The supported runtime is Cleanroom for Minecraft 1.12.2. The mod requires MixinBooter 12.1 or later. Cleanroom 0.7.17-alpha supplies it. [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter)

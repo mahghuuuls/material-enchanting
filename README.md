@@ -8,9 +8,9 @@ The mod ships with an empty material recipe list. Open a world or start the serv
 
 ## Multiplayer
 
-Install Material Enchanting on the server and each client. Each table shares its Items and Enchanted Books storage. The work slot belongs to the player using it.
+Install Material Enchanting on the server and each client. Each table stores one piece of equipment alongside its materials and enchanted books. Anyone using the table can enchant or withdraw that item after the player who inserted it leaves. Breaking the table drops the stored equipment. Moving the table intact with Carry On takes the equipment with it.
 
-The supported runtime is Cleanroom. Requires MixinBooter 12.1 or later. Cleanroom 0.7.14-alpha supplies it. [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter)
+The supported runtime is Cleanroom. Requires MixinBooter 12.1 or later. Cleanroom 0.7.17-alpha supplies it. [MixinBooter](https://www.curseforge.com/minecraft/mc-mods/mixin-booter)
 
 ## License
 
