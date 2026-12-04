@@ -5,5 +5,7 @@
   "package": "com.mahghuuuls.materialenchanting.mixin",
   "refmap": "mixins.materialenchanting.refmap.json",
   "mixins": ["ExplosionRemovalMixin", "PlayerRemovalMixin", "TableActivationMixin", "TableChunkTagMixin"],
+  "client": ["client.TableBookRendererMixin"],
   "injectors": { "defaultRequire": 1 }
 }
+

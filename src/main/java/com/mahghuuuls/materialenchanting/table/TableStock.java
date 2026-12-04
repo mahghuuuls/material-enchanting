@@ -44,6 +44,37 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
     };
 
     private long equipmentRevision;
+    private ItemStack displayStack = ItemStack.EMPTY;
+
+    /** Client mirror for the world renderer, separate from the editable inventory. */
+    public ItemStack displayStack() {
+        return displayStack;
+    }
+
+    public NBTTagCompound displayTag() {
+        NBTTagCompound tag = new NBTTagCompound();
+        ItemStack stack = equipment.getStackInSlot(0);
+        if (isLocked() || stack.isEmpty()) return tag;
+        net.minecraft.item.Item item = stack.getItem();
+        tag.setString("id", item.getRegistryName().toString());
+        tag.setInteger("damage", stack.getMetadata());
+        if (item.isDamageable() || item.getShareTag()) {
+            NBTTagCompound shared = item.getNBTShareTag(stack);
+            if (shared != null) tag.setTag("share", shared.copy());
+        }
+        return tag;
+    }
+
+    public void readDisplayTag(NBTTagCompound tag) {
+        displayStack = ItemStack.EMPTY;
+        if (!tag.hasKey("id", NBT.TAG_STRING)) return;
+        net.minecraft.item.Item item = net.minecraft.item.Item.getByNameOrId(tag.getString("id"));
+        if (item == null) return;
+        ItemStack stack = new ItemStack(item, 1, tag.getInteger("damage"));
+        item.readNBTShareTag(stack, tag.hasKey("share", NBT.TAG_COMPOUND) ? tag.getCompoundTag("share") : null);
+        displayStack = stack;
+    }
+
     private final InventoryBasic equipment = new InventoryBasic("materialenchanting.work", false, 1) {
         private ItemStack previousStack = ItemStack.EMPTY;
         private ItemStack previousContents = ItemStack.EMPTY;
@@ -58,6 +89,12 @@ public final class TableStock extends InventoryBasic implements ICapabilitySeria
             previousStack = stack;
             previousContents = stack.copy();
             equipmentRevision++;
+            if (!isLocked() && owner != null && owner.hasWorld() && !owner.isInvalid() && !owner.getWorld().isRemote) {
+                World world = owner.getWorld();
+                BlockPos pos = owner.getPos();
+                net.minecraft.block.state.IBlockState state = world.getBlockState(pos);
+                world.notifyBlockUpdate(pos, state, state, 2);
+            }
             TableStock.this.markDirty();
         }
 
