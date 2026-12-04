@@ -4,6 +4,7 @@ import com.mahghuuuls.materialenchanting.container.TableContainer;
 import com.mahghuuuls.materialenchanting.table.TableStock;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.List;
 import java.util.BitSet;
 import net.minecraft.enchantment.Enchantment;
 import com.mahghuuuls.materialenchanting.container.TableRequest;
@@ -368,6 +369,24 @@ final class StockScreen extends GuiContainer {
         if (search != null) {
             search.updateCursorCounter();
             layoutSlots();
+        }
+    }
+
+    @Override public List<String> getItemToolTip(ItemStack stack) {
+        List<String> lines = super.getItemToolTip(stack);
+        Slot work = table.getSlot(TableContainer.WORK);
+        if (getSlotUnderMouse() == work && stack == work.getStack()) {
+            lines.add(label("shared_gear"));
+        }
+        return lines;
+    }
+
+    @Override protected void renderHoveredToolTip(int mouseX, int mouseY) {
+        Slot work = table.getSlot(TableContainer.WORK);
+        if (getSlotUnderMouse() == work && !work.getHasStack() && mc.player.inventory.getItemStack().isEmpty()) {
+            drawHoveringText(label("shared_gear"), mouseX, mouseY);
+        } else {
+            super.renderHoveredToolTip(mouseX, mouseY);
         }
     }
 
