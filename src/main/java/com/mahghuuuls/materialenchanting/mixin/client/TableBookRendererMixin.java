@@ -4,6 +4,7 @@ import com.mahghuuuls.materialenchanting.table.TableStock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderItem;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType;
 import net.minecraft.client.renderer.texture.TextureMap;
@@ -58,7 +59,10 @@ public abstract class TableBookRendererMixin {
             GlStateManager.depthFunc(depthFunc);
             if (lighting) GlStateManager.enableLighting(); else GlStateManager.disableLighting();
             GlStateManager.tryBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
-            if (!blend) GlStateManager.disableBlend();
+            // Vanilla glint uses blendFunc, which changes GL alpha factors without updating
+            // GlStateManager's separate-alpha cache. Restore the driver even on a cache hit.
+            OpenGlHelper.glBlendFunc(srcRgb, dstRgb, srcAlpha, dstAlpha);
+            if (blend) GlStateManager.enableBlend(); else GlStateManager.disableBlend();
             GlStateManager.bindTexture(texture);
             if (!rescale) GlStateManager.disableRescaleNormal();
             GlStateManager.popMatrix();
